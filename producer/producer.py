@@ -27,7 +27,7 @@ while True:
         spike_until = now + 25
 
     # Generate 15 events per second
-    for _ in range(15):
+    for _ in range(500):
         zone = random.choice(zones)
 
         # More ride requests in the spike zone
