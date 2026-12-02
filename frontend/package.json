@@ -1,0 +1,15 @@
+{
+  "name": "fleet-surge-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Real-time fleet surge dashboard backed by MySQL",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "simulate": "node simulate.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "mysql2": "^3.11.0"
+  }
+}

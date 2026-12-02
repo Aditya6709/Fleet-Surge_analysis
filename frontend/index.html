@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Fleet Surge Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="app">
+    <!-- ============ Sidebar ============ -->
+    <aside class="sidebar">
+      <div class="brand">
+        <svg class="brand-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M5 11l1.5-4.5A2 2 0 0 1 8.4 5h7.2a2 2 0 0 1 1.9 1.5L19 11h.5A1.5 1.5 0 0 1 21 12.5V17a1 1 0 0 1-1 1h-1v1.5a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1V18H8v1.5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V18H4a1 1 0 0 1-1-1v-4.5A1.5 1.5 0 0 1 4.5 11H5zm2.1 0h9.8l-1-3H8.1l-1 3zM6.5 15a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm11 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2z"/></svg>
+        <span>Fleet Surge<br />Monitor</span>
+      </div>
+      <nav class="nav">
+        <a class="nav-item active" href="#">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l9 8h-2v9h-5v-6h-4v6H5v-9H3z"/></svg>Dashboard
+        </a>
+        <a class="nav-item" href="#">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>Alerts
+          <span class="nav-badge" id="navBadge">0</span>
+        </a>
+        <a class="nav-item" href="#">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 20V10h3v10H4zm6.5 0V4h3v16h-3zM17 20v-7h3v7h-3z"/></svg>Analytics
+        </a>
+        <a class="nav-item" href="#">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings
+        </a>
+      </nav>
+      <div class="sidebar-foot">
+        <div class="live-row"><span class="dot" id="sideDot"></span><span id="sideLive">Live</span></div>
+        <div class="muted-light">Last updated:<br /><span id="lastUpdated">--:--:--</span></div>
+      </div>
+    </aside>
+
+    <!-- ============ Main ============ -->
+    <div class="main">
+      <header class="topbar">
+        <span class="live-pill" id="livePill"><span class="dot"></span>Live Stream</span>
+        <div class="topbar-right">
+          <svg class="bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+          <div class="user"><span class="avatar">JD</span>John Doe<span class="chev">&#8964;</span></div>
+        </div>
+      </header>
+
+      <main class="content">
+        <div class="title-row">
+          <div>
+            <h1>Fleet Surge Dashboard</h1>
+            <p class="subtitle">Real-time demand and surge across zones</p>
+          </div>
+          <div class="seg" id="rangeSeg">
+            <button data-range="1m" class="active">1m</button>
+            <button data-range="5m">5m</button>
+            <button data-range="15m">15m</button>
+            <button data-range="1h">1h</button>
+          </div>
+        </div>
+
+        <!-- KPI cards -->
+        <section class="kpis">
+          <div class="card kpi">
+            <div class="kpi-icon blue"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 11l1.5-4.5A2 2 0 0 1 8.4 5h7.2a2 2 0 0 1 1.9 1.5L19 11h.5A1.5 1.5 0 0 1 21 12.5V17a1 1 0 0 1-1 1h-1v1.5a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1V18H8v1.5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V18H4a1 1 0 0 1-1-1v-4.5A1.5 1.5 0 0 1 4.5 11H5z"/></svg></div>
+            <div class="kpi-body"><div class="kpi-value" id="kDrivers">–</div><div class="kpi-label">Active Drivers</div></div>
+            <div class="delta" id="dDrivers"></div>
+          </div>
+          <div class="card kpi">
+            <div class="kpi-icon purple"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg></div>
+            <div class="kpi-body"><div class="kpi-value" id="kRequests">–</div><div class="kpi-label">Ride Requests</div></div>
+            <div class="delta" id="dRequests"></div>
+          </div>
+          <div class="card kpi">
+            <div class="kpi-icon green"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L4 14h6l-1 8 9-12h-6z"/></svg></div>
+            <div class="kpi-body"><div class="kpi-value" id="kSurge">–</div><div class="kpi-label">Avg Surge</div></div>
+            <div class="delta" id="dSurge"></div>
+          </div>
+          <div class="card kpi">
+            <div class="kpi-icon red"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L1 21h22L12 2zm1 15h-2v-2h2v2zm0-4h-2V9h2v4z"/></svg></div>
+            <div class="kpi-body"><div class="kpi-value" id="kAlerts">–</div><div class="kpi-label">Surge Alerts</div></div>
+            <a class="view-all" href="#alertsCard">View All &rarr;</a>
+          </div>
+        </section>
+
+        <!-- Heatmap + zone table -->
+        <section class="row row-top">
+          <div class="card">
+            <div class="card-head">
+              <h2><svg class="h-icon blue-t" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>Surge Heatmap</h2>
+              <div class="legend">
+                <span><i class="lg green"></i>Normal</span>
+                <span><i class="lg amber"></i>Moderate</span>
+                <span><i class="lg red"></i>High</span>
+              </div>
+            </div>
+            <div id="map"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h2><svg class="h-icon blue-t" viewBox="0 0 24 24" fill="currentColor"><path d="M4 20V10h3v10H4zm6.5 0V4h3v16h-3zM17 20v-7h3v7h-3z"/></svg>Zone Surge Details</h2></div>
+            <table class="zones">
+              <thead>
+                <tr>
+                  <th>Zone</th>
+                  <th class="sortable" data-sort="drivers">Active<br />Drivers <span class="arr" id="arr-drivers">&#9662;</span></th>
+                  <th class="sortable" data-sort="requests">Ride<br />Requests <span class="arr" id="arr-requests">&#9662;</span></th>
+                  <th class="sortable" data-sort="surge">Surge <span class="arr" id="arr-surge">&#9662;</span></th>
+                </tr>
+              </thead>
+              <tbody id="zoneBody"><tr><td colspan="4" class="empty">Loading…</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Trend + alerts -->
+        <section class="row row-bottom">
+          <div class="card">
+            <div class="card-head">
+              <h2><svg class="h-icon blue-t" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 17 9 11 13 15 21 7"/></svg>Surge Trend</h2>
+              <div class="legend">
+                <span><i class="lg blue-dot"></i>Avg Surge</span>
+                <span><i class="lg dash"></i>Threshold (1.5×)</span>
+              </div>
+            </div>
+            <div class="chart-wrap"><canvas id="trendChart"></canvas></div>
+          </div>
+
+          <div class="card" id="alertsCard">
+            <div class="card-head">
+              <h2><svg class="h-icon blue-t" viewBox="0 0 24 24" fill="currentColor"><path d="M12 22a2.5 2.5 0 0 0 2.5-2.5h-5A2.5 2.5 0 0 0 12 22zm7-6V11a7 7 0 0 0-5.5-6.8V3a1.5 1.5 0 0 0-3 0v1.2A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2z"/></svg>Recent Alerts</h2>
+              <a class="view-all" href="#">View All &rarr;</a>
+            </div>
+            <ul class="alerts" id="alertList"><li class="empty">Loading…</li></ul>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
