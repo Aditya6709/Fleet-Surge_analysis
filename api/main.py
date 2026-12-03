@@ -13,7 +13,7 @@ app = FastAPI()
 
 # Connect to Redis
 redis_db = redis.Redis(
-    host="localhost",
+    host="redis", 
     port=6379,
     decode_responses=True
 )
@@ -21,7 +21,7 @@ redis_db = redis.Redis(
 
 # MySQL connection details
 MYSQL = {
-    "host": "localhost",
+    "host": "mysql",
     "user": "root",
     "password": "rootpassword",
     "database": "fleet_surge"
