@@ -1,17 +1,27 @@
+
 import os
 
 import mysql.connector
 
 from pyspark.sql import SparkSession
+from pyspark.sql.streaming import StreamingQueryListener
 from pyspark.sql.functions import (
-    col, from_json, to_timestamp, window,
-    when, sum, approx_count_distinct,
-    greatest, least, lit, round
+    col,
+    from_json,
+    to_timestamp,
+    window,
+    when,
+    sum,
+    approx_count_distinct,
+    greatest,
+    least,
+    lit,
+    round
 )
 from pyspark.sql.types import StructType, StructField, StringType
 
 
-# 1. Define the incoming JSON format
+# 1. Incoming Kafka JSON schema
 schema = StructType([
     StructField("zone_id", StringType()),
     StructField("driver_id", StringType()),
@@ -20,10 +30,7 @@ schema = StructType([
 ])
 
 
-# 2. Connection details.
-# Inside Docker use the service names (defaults below).
-# Running on your own machine instead? Set:
-#   DB_HOST=localhost  KAFKA_BOOTSTRAP=localhost:9092,localhost:9094
+# 2. Database and Kafka configuration
 mysql_config = {
     "host": os.getenv("DB_HOST", "mysql"),
     "port": int(os.getenv("DB_PORT", "3306")),
@@ -32,10 +39,57 @@ mysql_config = {
     "database": os.getenv("DB_NAME", "fleet_surge"),
 }
 
-KAFKA_BOOTSTRAP = os.getenv("KAFKA_BOOTSTRAP", "kafka-1:19092,kafka-2:19092")
+KAFKA_BOOTSTRAP = os.getenv(
+    "KAFKA_BOOTSTRAP",
+    "kafka-1:19092,kafka-2:19092"
+)
 
 
-# 3. Start Spark (UTC so the producer's UTC timestamps are read correctly)
+# 3. Spark streaming metrics listener
+class RateListener(StreamingQueryListener):
+
+    def onQueryStarted(self, event):
+        print(
+            f"[SPARK] Query started: {event.name}",
+            flush=True
+        )
+
+    def onQueryProgress(self, event):
+        p = event.progress
+
+        input_rate = p.inputRowsPerSecond
+        processing_rate = p.processedRowsPerSecond
+        input_rows = p.numInputRows
+
+        batch_duration = p.durationMs.get(
+            "triggerExecution", 0
+        )
+
+        print("\n========== SPARK METRICS ==========", flush=True)
+        print(f"Batch ID          : {p.batchId}", flush=True)
+        print(f"Input rows        : {input_rows}", flush=True)
+        print(
+            f"Input rate        : {input_rate:.2f} rows/sec",
+            flush=True
+        )
+        print(
+            f"Processing rate   : {processing_rate:.2f} rows/sec",
+            flush=True
+        )
+        print(
+            f"Batch duration    : {batch_duration} ms",
+            flush=True
+        )
+        print("===================================\n", flush=True)
+
+    def onQueryTerminated(self, event):
+        print(
+            f"[SPARK] Query terminated: {event.id}",
+            flush=True
+        )
+
+
+# 4. Create Spark session
 spark = (
     SparkSession.builder
     .appName("FleetSurgeStream")
@@ -44,13 +98,17 @@ spark = (
         "org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.3"
     )
     .config("spark.sql.session.timeZone", "UTC")
+    .config("spark.ui.port", "4040")
     .getOrCreate()
 )
 
 spark.sparkContext.setLogLevel("WARN")
 
+# Register BEFORE starting the streaming query
+spark.streams.addListener(RateListener())
 
-# 4. Read events from Kafka
+
+# 5. Read events from Kafka
 raw = (
     spark.readStream
     .format("kafka")
@@ -61,9 +119,12 @@ raw = (
 )
 
 
-# 5. Convert Kafka JSON into normal columns
+# 6. Parse JSON events
 json_data = raw.select(
-    from_json(col("value").cast("string"), schema).alias("data")
+    from_json(
+        col("value").cast("string"),
+        schema
+    ).alias("data")
 )
 
 events = json_data.select(
@@ -76,7 +137,7 @@ events = json_data.select(
 events = events.withWatermark("event_time", "1 minute")
 
 
-# 6. Group by zone and every 30 seconds
+# 7. Aggregate events into 30-second zone windows
 metrics = (
     events
     .groupBy(
@@ -85,17 +146,23 @@ metrics = (
     )
     .agg(
         approx_count_distinct(
-            when(col("event_type") == "PING", col("driver_id"))
+            when(
+                col("event_type") == "PING",
+                col("driver_id")
+            )
         ).alias("active_drivers"),
 
         sum(
-            when(col("event_type") == "REQUEST", 1).otherwise(0)
+            when(
+                col("event_type") == "REQUEST",
+                1
+            ).otherwise(0)
         ).alias("ride_requests")
     )
 )
 
 
-# 7. Calculate surge multiplier
+# 8. Calculate surge multiplier
 metrics = metrics.withColumn(
     "surge_multiplier",
     round(
@@ -103,8 +170,8 @@ metrics = metrics.withColumn(
             lit(2.5),
             greatest(
                 lit(1.0),
-                col("ride_requests") /
-                greatest(col("active_drivers"), lit(1))
+                col("ride_requests")
+                / greatest(col("active_drivers"), lit(1))
             )
         ),
         2
@@ -112,7 +179,7 @@ metrics = metrics.withColumn(
 )
 
 
-# 8. Extract window start and end
+# 9. Extract window boundaries
 metrics = metrics.select(
     "zone_id",
     col("window.start").alias("window_start"),
@@ -123,7 +190,7 @@ metrics = metrics.select(
 )
 
 
-# 9. Save each Spark batch to MySQL
+# 10. Save aggregated results to MySQL
 def save_to_mysql(batch, batch_id):
     rows = batch.collect()
 
@@ -131,53 +198,86 @@ def save_to_mysql(batch, batch_id):
         return
 
     conn = mysql.connector.connect(**mysql_config)
-    cursor = conn.cursor()
 
-    for row in rows:
-        start = row.window_start.strftime("%Y-%m-%d %H:%M:%S")
-        end = row.window_end.strftime("%Y-%m-%d %H:%M:%S")
-        surge = float(row.surge_multiplier)
+    try:
+        cursor = conn.cursor()
 
-        cursor.execute("""
-            INSERT INTO zone_window_metrics
-            (zone_id, window_start, window_end,
-             active_drivers, ride_requests, surge_multiplier)
-            VALUES (%s, %s, %s, %s, %s, %s)
-            ON DUPLICATE KEY UPDATE
-                active_drivers = VALUES(active_drivers),
-                ride_requests = VALUES(ride_requests),
-                surge_multiplier = VALUES(surge_multiplier)
-        """, (
-            row.zone_id, start, end,
-            int(row.active_drivers),
-            int(row.ride_requests),
-            surge
-        ))
-
-        # Spark re-emits a window every time it changes, so only create the
-        # alert once per (zone, window).
-        if surge >= 1.5:
-            cursor.execute("""
-                INSERT INTO surge_alerts
-                (zone_id, window_start, surge_multiplier)
-                SELECT %s, %s, %s FROM DUAL
-                WHERE NOT EXISTS (
-                    SELECT 1 FROM surge_alerts
-                    WHERE zone_id = %s AND window_start = %s
+        try:
+            for row in rows:
+                start = row.window_start.strftime(
+                    "%Y-%m-%d %H:%M:%S"
                 )
-            """, (row.zone_id, start, surge, row.zone_id, start))
+                end = row.window_end.strftime(
+                    "%Y-%m-%d %H:%M:%S"
+                )
+                surge = float(row.surge_multiplier)
 
-    conn.commit()
-    cursor.close()
-    conn.close()
+                cursor.execute("""
+                    INSERT INTO zone_window_metrics
+                    (
+                        zone_id,
+                        window_start,
+                        window_end,
+                        active_drivers,
+                        ride_requests,
+                        surge_multiplier
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    ON DUPLICATE KEY UPDATE
+                        active_drivers = VALUES(active_drivers),
+                        ride_requests = VALUES(ride_requests),
+                        surge_multiplier = VALUES(surge_multiplier)
+                """, (
+                    row.zone_id,
+                    start,
+                    end,
+                    int(row.active_drivers),
+                    int(row.ride_requests),
+                    surge
+                ))
+
+                # Create an alert once per zone and window
+                if surge >= 1.5:
+                    cursor.execute("""
+                        INSERT INTO surge_alerts
+                        (zone_id, window_start, surge_multiplier)
+                        SELECT %s, %s, %s FROM DUAL
+                        WHERE NOT EXISTS (
+                            SELECT 1 FROM surge_alerts
+                            WHERE zone_id = %s
+                              AND window_start = %s
+                        )
+                    """, (
+                        row.zone_id,
+                        start,
+                        surge,
+                        row.zone_id,
+                        start
+                    ))
+
+            conn.commit()
+
+        except Exception:
+            conn.rollback()
+            raise
+
+        finally:
+            cursor.close()
+
+    finally:
+        conn.close()
 
 
-# 10. Start the streaming query
+# 11. Start streaming query
 query = (
     metrics.writeStream
+    .queryName("fleet_surge_metrics")
     .outputMode("update")
     .foreachBatch(save_to_mysql)
-    .option("checkpointLocation", "./spark_checkpoint")
+    .option(
+        "checkpointLocation",
+        "/app/spark_checkpoint"
+    )
     .start()
 )
 
