@@ -126,22 +126,25 @@ services:
     restart: unless-stopped
 
   # ---------------- PYSPARK STREAMING ----------------
-  spark:
-    build: ./Spark
-    container_name: fleet-spark
+spark:
+  build: ./Spark
+  container_name: fleet-spark
 
-    depends_on:
-      kafka-1:
-        condition: service_healthy
-      kafka-2:
-        condition: service_healthy
-      mysql:
-        condition: service_healthy
+  ports:
+    - "4040:4040"
 
-    volumes:
-      - spark_checkpoint:/app/spark_checkpoint
+  depends_on:
+    kafka-1:
+      condition: service_healthy
+    kafka-2:
+      condition: service_healthy
+    mysql:
+      condition: service_healthy
 
-    restart: unless-stopped
+  volumes:
+    - spark_checkpoint:/app/spark_checkpoint
+
+  restart: unless-stopped
 
   # ---------------- FASTAPI BACKEND ----------------
   api:
